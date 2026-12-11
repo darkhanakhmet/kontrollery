@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Контроллеры и имитаторы</title>
+<meta name="claude:search" content="Учебный веб-проект с тремя работающими имитаторами систем управления: теплица, светофор на перекрёстке и освещение учебного корпуса. В каждом есть живая анимация объекта, схема «объект – датчики – контроллер – исполнительные устройства – модель» с текущими значениями, настройки контроллера, графики, журнал решений и эксперимент сравнения режимов. Похоже на SCADA-панель или пульт диспетчера.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22282d);--card:light-dark(#eef1f3,#1d2226);--ink:light-dark(#0b0d0e,#f2f4f5);--mute:light-dark(#4a535a,#9aa5ad);--line:light-dark(#b9c2c9,#343c42);--red:#e8251a;--ok:light-dark(#0a7d4f,#3ccf8e);--blue:light-dark(#1658c9,#6aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.1;margin:0}
+button,select,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--panel);padding:20px 16px 0}
+.wrap{max-width:1240px;margin:0 auto}
+header h1{font-size:clamp(28px,5vw,44px)}
+header p{margin:6px 0 14px;color:var(--mute);max-width:70ch}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:12px 16px;text-decoration:none;color:var(--ink);font-weight:600;border-radius:10px 10px 0 0;min-height:44px}
+nav a[aria-current]{background:var(--bg)}
+nav a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+</style>
+<header><div class="wrap">
+<h1>Контроллеры и имитаторы</h1>
+<p>Три работающих проекта по схеме «объект → датчики → контроллер → исполнительные устройства → имитационная модель». Меняйте настройки, выключайте контроллер и смотрите, что происходит с объектом.</p>
+<nav id="nav">
+<a href="#teplica" data-p="gh">1. Теплица</a>
+<a href="#svetofor" data-p="tr">2. Светофор</a>
+<a href="#osveshchenie" data-p="li">3. Освещение</a>
+</nav>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
+.proj{display:none}.proj.on{display:block}
+.proj>h2{font-size:clamp(24px,3.6vw,34px);margin-bottom:6px}
+.lead{color:var(--mute);margin:0 0 16px;max-width:75ch}
+.top{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.viz{background:var(--card);border-radius:14px;padding:10px}
+canvas{display:block;width:100%;border-radius:10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-top:10px}
+.tile{background:var(--bg);border-radius:10px;padding:8px 10px}
+.tile b{display:block;font:700 22px/1.15 "Inter Tight",sans-serif}
+.tile span{font-size:13px;color:var(--mute)}
+.tile.bad b{color:var(--red)}
+.scheme{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0}
+.scheme li{background:var(--card);border-radius:12px;padding:10px 12px;border-left:6px solid var(--c);position:relative}
+.scheme li+li{margin-top:22px}
+.scheme li+li::before{content:"";position:absolute;left:50%;top:-20px;height:16px;border-left:2px solid var(--mute)}
+.scheme li+li::after{content:"";position:absolute;left:calc(50% - 5px);top:-8px;border:5px solid transparent;border-top-color:var(--mute)}
+.scheme h3{font-size:15px}
+.scheme p{margin:2px 0 0;font-size:14px}
+.fb{font-size:13px;color:var(--mute);margin:10px 0 0;padding-left:10px;border-left:2px dashed var(--mute)}
+</style>
+<main>
+
+<section class="proj" id="gh">
+<h2>Автоматизированная система управления теплицей</h2>
+<p class="lead">Контроллер держит температуру 18–28 °C и влажность почвы 40–70 %: включает вентиляцию, обогрев, полив и фитолампы. Выключите контроллер, и днём теплица перегреется, а почва пересохнет.</p>
+<div class="top">
+ <div class="viz"><canvas id="ghC" tabindex="0" aria-label="Анимация теплицы"></canvas><div class="tiles" id="ghT"></div></div>
+ <div><ol class="scheme" id="ghS"></ol><p class="fb">Пунктирная обратная связь: насос, вентилятор и обогрев меняют температуру и влажность, и на следующем шаге датчики показывают новые значения.</p></div>
+</div>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;background:var(--panel);border-radius:14px;padding:14px;margin:16px 0}
+.ctl label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.ctl label output{color:var(--ink);font-weight:600}
+.ctl input[type=range]{width:150px;height:44px;accent-color:var(--red)}
+.ctl select{height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}
+.btn.alt{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.btn.red{background:var(--red);color:#fff}
+.sw{flex-direction:row!important;align-items:center;gap:10px!important;min-height:44px;color:var(--ink)!important;font-weight:600;font-size:15px!important}
+.sw input{width:22px;height:22px;accent-color:var(--red)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.act{min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:14px;cursor:pointer}
+.act.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+.act:disabled{cursor:default;opacity:1}
+</style>
+<div class="ctl">
+ <button class="btn" id="ghP">Пауза</button>
+ <button class="btn alt" id="ghR">Сброс</button>
+ <label class="sw"><input type="checkbox" id="ghA" checked> Контроллер включён</label>
+ <label>Погода<select id="ghW"><option value="norm">Обычный день</option><option value="hot">Жара</option><option value="cold">Холод</option></select></label>
+ <label>Вентиляция при t выше, °C <output id="ghTmaxO">28</output><input type="range" id="ghTmax" min="22" max="34" value="28"></label>
+ <label>Обогрев при t ниже, °C <output id="ghTminO">18</output><input type="range" id="ghTmin" min="10" max="22" value="18"></label>
+ <label>Полив при почве ниже, % <output id="ghMminO">40</output><input type="range" id="ghMmin" min="20" max="60" value="40"></label>
+ <label>Скорость: 1 ч модели за <output id="ghVO">2 с</output><input type="range" id="ghV" min="1" max="10" value="5"></label>
+ <div><div style="font-size:13px;color:var(--mute);margin-bottom:4px" id="ghAH">Исполнительные устройства (ручное управление — при выключенном контроллере)</div><div class="acts" id="ghAc"></div></div>
+</div>
+
+<style>
+.row2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.row2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border-radius:14px;padding:14px}
+.card h3{font-size:18px;margin-bottom:8px}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0 10px}
+.leg i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.log{list-style:none;margin:0;padding:0;font-size:14px;max-height:340px;overflow:auto}
+.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.log li b{font-variant-numeric:tabular-nums;margin-right:6px}
+.exp{margin-top:16px}
+.exp p{margin:0 0 10px;color:var(--mute);max-width:75ch}
+.bars{margin-top:12px;display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.bar div{height:22px;background:var(--bg);border-radius:6px;overflow:hidden}
+.bar div i{display:block;height:100%}
+.bar b{font-variant-numeric:tabular-nums}
+@media(max-width:560px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar div{grid-column:1/-1;grid-row:2}}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+</style>
+<div class="row2">
+ <div class="card"><h3>Температура и влажность почвы за 48 ч</h3>
+  <canvas id="ghG1"></canvas><div class="leg"><span><i style="background:#e8251a"></i>Температура, °C</span><span><i style="background:rgba(60,180,110,.5)"></i>Норма 18–28 °C</span></div>
+  <canvas id="ghG2"></canvas><div class="leg"><span><i style="background:#1658c9"></i>Влажность почвы, %</span><span><i style="background:rgba(60,180,110,.5)"></i>Норма 40–70 %</span></div>
+ </div>
+ <div class="card"><h3>Журнал контроллера</h3><ul class="log" id="ghL"></ul></div>
+</div>
+<div class="card exp"><h3>Эксперимент: без управления и с контроллером</h3>
+ <p>Модель прогоняет 48 часов дважды при выбранной погоде: все устройства выключены, затем работает контроллер с текущими уставками.</p>
+ <button class="btn red" id="ghX">Запустить эксперимент</button><div class="bars" id="ghXR"></div></div>
+</section>
+
+<section class="proj" id="tr">
+<h2>Интеллектуальная система управления дорожным движением</h2>
+<p class="lead">Перекрёсток главной дороги (А, горизонтально) и второстепенной (Б, вертикально). Адаптивный контроллер продлевает зелёный там, где очередь длиннее. Фиксированный светофор всегда даёт по 30 секунд.</p>
+<div class="top">
+ <div class="viz"><canvas id="trC" aria-label="Анимация перекрёстка"></canvas><div class="tiles" id="trT"></div></div>
+ <div><ol class="scheme" id="trS"></ol><p class="fb">Обратная связь: сигнал светофора пропускает или останавливает машины, очереди меняются, и детекторы передают новые длины очередей.</p></div>
+</div>
+<div class="ctl">
+ <button class="btn" id="trP">Пауза</button>
+ <button class="btn alt" id="trR">Сброс</button>
+ <label>Режим контроллера<select id="trM"><option value="ad">Адаптивный</option><option value="fx">Фиксированный 30/30 с</option></select></label>
+ <label>Поток А, машин/мин <output id="trAO">13</output><input type="range" id="trA" min="2" max="30" value="13"></label>
+ <label>Поток Б, машин/мин <output id="trBO">7</output><input type="range" id="trB" min="2" max="30" value="7"></label>
+ <label>Скорость <output id="trVO">×2</output><input type="range" id="trV" min="1" max="8" value="2"></label>
+ <button class="btn red" id="trPed">Кнопка пешехода</button>
+</div>
+<div class="row2">
+ <div class="card"><h3>Очереди за последние 5 минут</h3><canvas id="trG"></canvas>
+  <div class="leg"><span><i style="background:#e8251a"></i>Очередь А</span><span><i style="background:#1658c9"></i>Очередь Б</span></div></div>
+ <div class="card"><h3>Журнал контроллера</h3><ul class="log" id="trL"></ul></div>
+</div>
+<div class="card exp"><h3>Эксперимент: фиксированный цикл и адаптивный контроллер</h3>
+ <p>Модель прогоняет 1 час движения дважды с одинаковым случайным потоком машин при текущих значениях потоков А и Б.</p>
+ <button class="btn red" id="trX">Запустить эксперимент</button><div class="bars" id="trXR"></div></div>
+</section>
+
+<section class="proj" id="li">
+<h2>Интеллектуальная система управления освещением университета</h2>
+<p class="lead">10 аудиторий и коридор. Свет горит только там, где есть люди, а яркость снижается, когда в окна попадает дневной свет. Нажмите на аудиторию, чтобы «зайти» в неё на 30 минут.</p>
+<div class="top">
+ <div class="viz"><canvas id="liC" tabindex="0" aria-label="План учебного корпуса, нажмите на аудиторию" style="cursor:pointer"></canvas><div class="tiles" id="liT"></div></div>
+ <div><ol class="scheme" id="liS"></ol><p class="fb">Обратная связь: светильники меняют освещённость аудиторий, датчик освещённости и датчики присутствия передают новые значения.</p></div>
+</div>
+<div class="ctl">
+ <button class="btn" id="liP">Пауза</button>
+ <button class="btn alt" id="liR">Сброс</button>
+ <label>Режим<select id="liM"><option value="smart">Умное управление</option><option value="base">Обычное (вкл. 7:00–22:00)</option></select></label>
+ <label>Погода<select id="liW"><option value="clear">Ясно</option><option value="cloud">Облачно</option></select></label>
+ <label>Норма освещённости, лк <output id="liNO">400</output><input type="range" id="liN" min="200" max="600" step="50" value="400"></label>
+ <label>Выключать через, мин <output id="liDO">10</output><input type="range" id="liD" min="2" max="30" value="10"></label>
+ <label>Скорость: 1 ч модели за <output id="liVO">3 с</output><input type="range" id="liV" min="1" max="10" value="4"></label>
+</div>
+<div class="row2">
+ <div class="card"><h3>Мощность освещения за сутки</h3><canvas id="liG"></canvas>
+  <div class="leg"><span><i style="background:#e8251a"></i>Обычное управление, кВт</span><span><i style="background:#1658c9"></i>Умное управление, кВт</span></div></div>
+ <div class="card"><h3>Журнал контроллера</h3><ul class="log" id="liL"></ul></div>
+</div>
+<div class="card exp"><h3>Эксперимент: расход электроэнергии за учебные сутки</h3>
+ <p>Модель прогоняет одни сутки с одинаковым расписанием занятий в обычном и умном режиме при выбранной погоде.</p>
+ <button class="btn red" id="liX">Запустить эксперимент</button><div class="bars" id="liXR"></div></div>
+</section>
+
+<p class="note">Параметры моделей (теплопотери, потоки машин, расписание занятий, мощности светильников) условные и подобраны для учебной демонстрации.</p>
+</main>
+<span id="probe" style="display:none"></span>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hm=m=>{m=Math.floor(m)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const f1=v=>v.toFixed(1).replace('.',',');
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const probe=$('probe');let pal={};
+function readPal(){for(const v of['--ink','--mute','--line','--bg','--card']){probe.style.color=`var(${v})`;pal[v]=getComputedStyle(probe).color}}
+readPal();
+function cx(cv,h){const r=devicePixelRatio||1,w=cv.clientWidth||320;if(cv._w!==w||cv._h!==h){cv._w=w;cv._h=h;cv.width=Math.round(w*r);cv.height=Math.round(h*r);cv.style.height=h+'px'}const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);return[c,w]}
+function mix(a,b,t){return`rgb(${a.map((x,i)=>Math.round(x+(b[i]-x)*t)).join(',')})`}
+function plot(cv,h,ser,o){
+ const[c,w]=cx(cv,h);const L=38,R=8,T=8,B=20,pw=w-L-R,ph=h-T-B;
+ const y=v=>T+ph*(1-(clamp(v,o.min,o.max)-o.min)/(o.max-o.min));
+ if(o.band){c.fillStyle='rgba(60,180,110,.16)';c.fillRect(L,y(o.band[1]),pw,y(o.band[0])-y(o.band[1]))}
+ c.font='11px Inter,sans-serif';c.fillStyle=pal['--mute'];c.strokeStyle=pal['--line'];c.lineWidth=1;
+ for(const t of o.ticks){const yy=Math.round(y(t))+.5;c.beginPath();c.moveTo(L,yy);c.lineTo(L+pw,yy);c.stroke();c.textAlign='right';c.textBaseline='middle';c.fillText(t,L-6,yy)}
+ c.textBaseline='bottom';o.xl.forEach((s,i)=>{c.textAlign=i==0?'left':i==o.xl.length-1?'right':'center';c.fillText(s,L+pw*i/(o.xl.length-1),h-2)});
+ for(const s of ser){if(s.d.length<2)continue;c.strokeStyle=s.c;c.lineWidth=1.8;c.beginPath();s.d.forEach((v,i)=>{const x=L+pw*i/(o.n-1);i?c.lineTo(x,y(v)):c.moveTo(x,y(v))});c.stroke()}
+}
+function scheme(el,items){
+ const cols=['#3b8f4a','#1d9e75','#1658c9','#c77a12','#6b737a'];
+ const names=['Объект управления','Датчики / входные данные','Контроллер (алгоритм)','Исполнительные устройства','Имитационная модель'];
+ if(!el.children.length)el.innerHTML=names.map((n,i)=>`<li style="--c:${cols[i]}"><h3>${n}</h3><p></p></li>`).join('');
+ items.forEach((t,i)=>{const p=el.children[i].querySelector('p');if(p.textContent!==t)p.textContent=t});
+}
+function tiles(el,arr){el.innerHTML=arr.map(t=>`<div class="tile${t[2]?' bad':''}"><b>${t[0]}</b><span>${t[1]}</span></div>`).join('')}
+function logs(el,arr){const h=arr.slice(0,14).map(l=>`<li><b>${l[0]}</b>${l[1]}</li>`).join('')||'<li>Пока событий нет</li>';if(el._h!==h){el._h=h;el.innerHTML=h}}
+function bars(el,rows){const mx=Math.max(...rows.map(r=>r.v),1e-9);el.innerHTML=rows.map(r=>`<div class="bar"><span>${r.l}</span><div><i style="width:${(100*r.v/(r.max||mx)).toFixed(1)}%;background:${r.c}"></i></div><b>${r.t}</b></div>`).join('')}
+function rangeOut(id,fmt){const el=$(id),o=$(id+'O');const u=()=>o.textContent=fmt?fmt(+el.value):el.value;el.addEventListener('input',u);u();return el}
+
+/* ================= ТЕПЛИЦА ================= */
+const ghPar={Tmax:28,Tmin:18,Mmin:40};
+const sun=h=>h>6&&h<18?Math.sin((h-6)/12*Math.PI):0;
+function ghNew(auto,weather,live){return{t:6*60,T:19,M:60,C:600,L:0,fan:0,heat:0,pump:0,lamp:0,auto,weather,live,n:0,inT:0,inM:0,E:0,hist:[],log:[],acc:0,Tlo:99,Thi:-99,Mlo:100,rnd:rng(11)}}
+function ghOut(s,h){const w={norm:[17,8],hot:[27,9],cold:[4,6]}[s.weather];return w[0]+w[1]*Math.sin((h-9)/24*2*Math.PI)}
+const ghNames={fan:'вентилятор',heat:'обогрев',pump:'насос полива',lamp:'фитолампы'};
+function ghSet(s,k,v,why){if(s[k]!==v){s[k]=v;if(s.live)s.log.unshift([hm(s.t),`${why} → ${ghNames[k]} ${v?'ВКЛ':'ВЫКЛ'}`]);if(s.log.length>40)s.log.pop()}}
+function ghCtrl(s,h,sn){
+ const T=s.T,P=ghPar;
+ if(T>P.Tmax)ghSet(s,'fan',1,`t = ${f1(T)} °C > ${P.Tmax}`);
+ else if(s.C>1200)ghSet(s,'fan',1,`CO₂ = ${Math.round(s.C)} ppm > 1200`);
+ else if(T<P.Tmax-3&&s.C<1000)ghSet(s,'fan',0,`t = ${f1(T)} °C < ${P.Tmax-3}`);
+ if(T<P.Tmin)ghSet(s,'heat',1,`t = ${f1(T)} °C < ${P.Tmin}`);
+ else if(T>P.Tmin+3)ghSet(s,'heat',0,`t = ${f1(T)} °C > ${P.Tmin+3}`);
+ if(s.M<P.Mmin)ghSet(s,'pump',1,`почва ${Math.round(s.M)} % < ${P.Mmin}`);
+ else if(s.M>P.Mmin+20)ghSet(s,'pump',0,`почва ${Math.round(s.M)} % > ${P.Mmin+20}`);
+ const need=h>=6&&h<20&&sn*40000<5000;
+ ghSet(s,'lamp',need?1:0,need?`${Math.round(sn*40000)} лк < 5000, день`:(h>=20||h<6?'ночь, растения отдыхают':'солнца достаточно'));
+}
+function ghStep(s){
+ const h=(s.t/60)%24,sn=sun(h),To=ghOut(s,h);
+ if(s.auto)ghCtrl(s,h,sn);
+ const k=.5+2.5*s.fan,sf=s.weather=='cold'?.7:1;
+ s.T+=(k*(To-s.T)+8*sn*sf+6*s.heat)/60+(s.rnd()-.5)*.06;
+ s.M=clamp(s.M+(-(0.8+2*sn)+30*s.pump)/60,0,100);
+ s.C=clamp(s.C+(50-90*sn-(0.2+3*s.fan)*(s.C-420))/60,350,2500);
+ s.L=sn*40000*(s.weather=='cold'?.6:1)+s.lamp*6000;s.To=To;
+ s.n++;s.inT+=s.T>=18&&s.T<=28;s.inM+=s.M>=40&&s.M<=70;
+ s.Tlo=Math.min(s.Tlo,s.T);s.Thi=Math.max(s.Thi,s.T);s.Mlo=Math.min(s.Mlo,s.M);
+ s.E+=(0.3*s.fan+2*s.heat+1*s.lamp+0.2*s.pump)/60;
+ s.t++;if(s.t%10==0){s.hist.push([s.T,s.M]);if(s.hist.length>288)s.hist.shift()}
+}
+let gh=ghNew(true,'norm',true),ghPause=false,ghAng=0,ghPh=0;
+const ghAc=$('ghAc');
+ghAc.innerHTML=Object.keys(ghNames).map(k=>`<button class="act" data-k="${k}">${ghNames[k][0].toUpperCase()+ghNames[k].slice(1)}</button>`).join('');
+ghAc.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||gh.auto)return;const k=b.dataset.k;gh[k]=gh[k]?0:1;gh.log.unshift([hm(gh.t),`Вручную: ${ghNames[k]} ${gh[k]?'ВКЛ':'ВЫКЛ'}`])});
+$('ghA').addEventListener('change',e=>{gh.auto=e.target.checked;if(!gh.auto){for(const k in ghNames)gh[k]=0}gh.log.unshift([hm(gh.t),gh.auto?'Контроллер ВКЛЮЧЁН':'Контроллер ВЫКЛЮЧЕН, все устройства остановлены'])});
+$('ghW').addEventListener('change',e=>gh.weather=e.target.value);
+rangeOut('ghTmax').addEventListener('input',e=>ghPar.Tmax=+e.target.value);
+rangeOut('ghTmin').addEventListener('input',e=>ghPar.Tmin=+e.target.value);
+rangeOut('ghMmin').addEventListener('input',e=>ghPar.Mmin=+e.target.value);
+const ghV=rangeOut('ghV',v=>[null,'10 с','7 с','5 с','3 с','2 с','1,5 с','1 с','0,7 с','0,5 с','0,3 с'][v]);
+const ghSec=()=>[0,10,7,5,3,2,1.5,1,.7,.5,.3][+ghV.value];
+$('ghP').addEventListener('click',e=>{ghPause=!ghPause;e.target.textContent=ghPause?'Продолжить':'Пауза'});
+$('ghR').addEventListener('click',()=>{gh=ghNew($('ghA').checked,$('ghW').value,true)});
+$('ghX').addEventListener('click',()=>{
+ const run=a=>{const s=ghNew(a,$('ghW').value,false);for(let i=0;i<2880;i++)ghStep(s);return s};
+ const o=run(false),c=run(true);
+ bars($('ghXR'),[
+  {l:'t в норме, без управления',v:100*o.inT/o.n,max:100,c:'#e8251a',t:Math.round(100*o.inT/o.n)+' %'},
+  {l:'t в норме, с контроллером',v:100*c.inT/c.n,max:100,c:'#0a7d4f',t:Math.round(100*c.inT/c.n)+' %'},
+  {l:'Почва в норме, без управления',v:100*o.inM/o.n,max:100,c:'#e8251a',t:Math.round(100*o.inM/o.n)+' %'},
+  {l:'Почва в норме, с контроллером',v:100*c.inM/c.n,max:100,c:'#0a7d4f',t:Math.round(100*c.inM/c.n)+' %'},
+  {l:'Диапазон t без управления',v:o.Thi-o.Tlo,max:Math.max(o.Thi-o.Tlo,c.Thi-c.Tlo),c:'#e8251a',t:`${f1(o.Tlo)}…${f1(o.Thi)} °C`},
+  {l:'Диапазон t с контроллером',v:c.Thi-c.Tlo,max:Math.max(o.Thi-o.Tlo,c.Thi-c.Tlo),c:'#0a7d4f',t:`${f1(c.Tlo)}…${f1(c.Thi)} °C`},
+ ]);
+});
+function ghDraw(dt){
+ const cv=$('ghC'),H=300,[c,w]=cx(cv,H),s=gh,h=(s.t/60)%24,sn=sun(h);
+ c.fillStyle=mix([22,32,58],[143,200,238],clamp(sn*1.6,0,1));c.fillRect(0,0,w,H);
+ if(sn>0){c.fillStyle='#ffd23f';c.beginPath();c.arc(w*(h-6)/12,215-170*sn,16,0,7);c.fill()}
+ else{const hh=h<6?h+24:h;c.fillStyle='#e9edf2';c.beginPath();c.arc(w*(hh-18)/12,60+30*Math.abs(hh-24)/6,11,0,7);c.fill()}
+ c.fillStyle='#6b4f32';c.fillRect(0,252,w,H-252);
+ const gx=w*.12,gw=w*.76,top=140,base=252;
+ c.fillStyle='rgba(235,245,250,.28)';c.strokeStyle='#e8eef2';c.lineWidth=2;
+ c.beginPath();c.moveTo(gx,base);c.lineTo(gx,top);c.lineTo(gx+gw/2,92);c.lineTo(gx+gw,top);c.lineTo(gx+gw,base);c.closePath();c.fill();c.stroke();
+ c.fillStyle=mix([214,178,118],[74,50,28],clamp(s.M/80,0,1));c.fillRect(gx+2,236,gw-4,14);
+ if(s.lamp){c.fillStyle='rgba(200,107,255,.18)';c.beginPath();c.moveTo(gx+20,150);c.lineTo(gx+gw-20,150);c.lineTo(gx+gw-4,236);c.lineTo(gx+4,236);c.fill()}
+ for(let i=0;i<3;i++){c.fillStyle=s.lamp?'#c86bff':'#5b6168';c.fillRect(gx+gw*(.2+.3*i)-22,146,44,6)}
+ const ok=s.T>=12&&s.T<=34&&s.M>25,dry=s.M<10||s.T>40;
+ for(let i=0;i<6;i++){const px=gx+gw*(.12+.152*i),ph=44+6*Math.sin(i*2.3);
+  c.strokeStyle=dry?'#8a6a3a':'#2e7d32';c.lineWidth=3;c.beginPath();c.moveTo(px,236);c.lineTo(px,236-ph);c.stroke();
+  c.fillStyle=dry?'#9b7b45':ok?'#3fae5a':'#b8a83a';
+  for(const[dx,dy,r]of[[-9,-ph*.45,8],[9,-ph*.65,8],[0,-ph,10]]){c.beginPath();c.ellipse(px+dx,236+dy,r,r*.6,dx/20,0,7);c.fill()}
+  if(s.pump){ghPh=(ghPh+dt*0.8)%1;for(let k=0;k<3;k++){const yy=158+((ghPh+k/3)%1)*70;c.fillStyle='#5fb3ff';c.beginPath();c.arc(px+((k*7)%10)-4,yy,2.5,0,7);c.fill()}}}
+ const fx=gx+gw-26,fy=184;if(s.fan)ghAng+=dt*14;
+ c.fillStyle='#2a3036';c.beginPath();c.arc(fx,fy,18,0,7);c.fill();c.fillStyle=s.fan?'#7fd1ff':'#8a9299';
+ for(let k=0;k<3;k++){const a=ghAng+k*2.094;c.beginPath();c.ellipse(fx+Math.cos(a)*8,fy+Math.sin(a)*8,8,4,a,0,7);c.fill()}
+ c.fillStyle=s.heat?'#e8251a':'#5b6168';c.fillRect(gx+10,222,46,10);
+ if(s.heat){c.strokeStyle='rgba(232,37,26,.6)';c.lineWidth=2;for(let k=0;k<3;k++){c.beginPath();c.moveTo(gx+18+k*14,218);c.quadraticCurveTo(gx+24+k*14,208,gx+18+k*14,198);c.stroke()}}
+ c.font='600 13px Inter,sans-serif';c.textAlign='left';c.textBaseline='middle';
+ const lbl=`День ${Math.floor(s.t/1440)+1}, ${hm(s.t)}`;c.fillStyle='rgba(0,0,0,.55)';c.fillRect(8,8,c.measureText(lbl).width+16,24);c.fillStyle='#fff';c.fillText(lbl,16,20);
+ const tl=`${f1(s.T)} °C`;c.fillStyle='rgba(0,0,0,.55)';c.fillRect(gx+gw/2-34,108,68,22);c.fillStyle=s.T>28||s.T<18?'#ff8a80':'#fff';c.textAlign='center';c.fillText(tl,gx+gw/2,119);
+}
+function ghUI(){
+ const s=gh,h=(s.t/60)%24;
+ tiles($('ghT'),[[f1(s.T)+' °C','Температура',s.T>28||s.T<18],[Math.round(s.M)+' %','Влажность почвы',s.M<40||s.M>70],[Math.round(s.L).toLocaleString('ru')+' лк','Освещённость'],[Math.round(s.C)+' ppm','CO₂',s.C>1200],[f1(s.To??0)+' °C','Снаружи'],[f1(s.E)+' кВт·ч','Энергия с начала']]);
+ const on=Object.keys(ghNames).filter(k=>s[k]).map(k=>ghNames[k]);
+ scheme($('ghS'),[`Теплица, ${hm(s.t)}; снаружи ${f1(s.To??0)} °C`,`t = ${f1(s.T)} °C, почва ${Math.round(s.M)} %, ${Math.round(s.L).toLocaleString('ru')} лк, CO₂ ${Math.round(s.C)} ppm`,
+  s.auto?`Авто: t > ${ghPar.Tmax} → вентиляция, t < ${ghPar.Tmin} → обогрев, почва < ${ghPar.Mmin} % → полив`:'Выключен: устройства управляются вручную',
+  on.length?'Работают: '+on.join(', '):'Все устройства выключены',`В норме: t ${s.n?Math.round(100*s.inT/s.n):0} % времени, почва ${s.n?Math.round(100*s.inM/s.n):0} %`]);
+ for(const b of ghAc.children){b.classList.toggle('on',!!s[b.dataset.k]);b.disabled=s.auto}
+ logs($('ghL'),s.log);
+ const T=s.hist.map(x=>x[0]),M=s.hist.map(x=>x[1]);
+ plot($('ghG1'),150,[{d:T,c:'#e8251a'}],{min:0,max:45,ticks:[0,10,20,30,40],band:[18,28],n:288,xl:['48 ч назад','24 ч назад','сейчас']});
+ plot($('ghG2'),150,[{d:M,c:'#1658c9'}],{min:0,max:100,ticks:[0,25,50,75,100],band:[40,70],n:288,xl:['48 ч назад','24 ч назад','сейчас']});
+}
+
+/* ================= СВЕТОФОР ================= */
+const STOP=134,VMAX=70;
+const LANES=['E','W','S','N'],grp=l=>l=='E'||l=='W'?'A':'B';
+const carCols=['#f2f4f5','#e8251a','#ffd23f','#5fb3ff','#3ccf8e','#c86bff','#ff9f43'];
+function trNew(mode,rA,rB,seed,live){return{mode,rA,rB,live,ph:'AG',tm:0,ln:{E:[],W:[],S:[],N:[]},rnd:rng(seed),t:0,passed:0,wsum:0,maxQ:0,qA:0,qB:0,hist:[],ped:false,after:'A',log:[],acc:0,ci:0}}
+function trLog(s,m){if(s.live){s.log.unshift([hm(s.t/60)+':'+String(Math.floor(s.t%60)).padStart(2,'0'),m]);if(s.log.length>40)s.log.pop()}}
+function trStep(s,dt){
+ for(const l of LANES){const arr=s.ln[l],rate=(grp(l)=='A'?s.rA:s.rB)/60/2;
+  if(s.rnd()<rate*dt&&(!arr.length||arr[arr.length-1].s>24))arr.push({s:0,w:0,st:0,c:carCols[s.ci++%carCols.length]})}
+ let qA=0,qB=0;
+ for(const l of LANES){const arr=s.ln[l],g=grp(l);const go=s.ph==g+'G'||(s.ph==g+'Y');
+  for(let i=0;i<arr.length;i++){const car=arr[i];let lim=999;if(i>0)lim=arr[i-1].s-22;
+   const red=!(s.ph==g+'G')&&!(s.ph==g+'Y'&&car.s>STOP-14);
+   if(red&&car.s<=STOP)lim=Math.min(lim,STOP);
+   const ns=Math.max(car.s,Math.min(car.s+VMAX*dt,lim));car.st=ns-car.s<VMAX*dt*.3;if(car.st)car.w+=dt;
+   if(car.s<=STOP&&ns>STOP){s.passed++;s.wsum+=car.w}
+   car.s=ns;if(car.st&&car.s<=STOP){g=='A'?qA++:qB++}}
+  while(arr.length&&arr[0].s>430)arr.shift()}
+ s.qA=qA;s.qB=qB;s.maxQ=Math.max(s.maxQ,qA+qB);
+ s.tm+=dt;s.t+=dt;
+ if(s.ph=='AG'||s.ph=='BG'){const g=s.ph[0],o=g=='A'?'B':'A',qg=g=='A'?qA:qB,qr=g=='A'?qB:qA;let sw=false,why='';
+  if(s.mode=='fx'){if(s.tm>=30){sw=true;why=`прошло 30 с (фиксированный цикл)`}}
+  else if(s.tm>=60){sw=true;why=`макс. фаза 60 с`}
+  else if(s.tm>=15&&qg==0&&qr>0){sw=true;why=`на ${g} никого, на ${o} ждут ${qr}`}
+  else if(s.tm>=15&&qr>2*qg+3){sw=true;why=`очередь ${o} (${qr}) > 2×${g} (${qg})+3`}
+  if(!sw&&s.ped&&s.tm>=15){sw=true;why='запрос пешехода'}
+  if(sw){trLog(s,`${why} → жёлтый ${g}`);s.ph=g+'Y';s.tm=0}}
+ else if((s.ph=='AY'||s.ph=='BY')&&s.tm>=3){const n=s.ph=='AY'?'B':'A';if(s.ped){s.ph='P';s.after=n;trLog(s,'Пешеходная фаза 8 с, всем машинам красный')}else{s.ph=n+'G';trLog(s,`Зелёный ${n}`)}s.tm=0}
+ else if(s.ph=='P'&&s.tm>=8){s.ped=false;s.ph=s.after+'G';s.tm=0;trLog(s,`Зелёный ${s.after}`)}
+ s.acc+=dt;if(s.acc>=1){s.acc-=1;s.hist.push([qA,qB]);if(s.hist.length>300)s.hist.shift()}
+}
+let tr=trNew('ad',13,7,5,true),trPause=false;
+const trA=rangeOut('trA'),trB=rangeOut('trB'),trV=rangeOut('trV',v=>'×'+v);
+trA.addEventListener('input',()=>tr.rA=+trA.value);trB.addEventListener('input',()=>tr.rB=+trB.value);
+$('trM').addEventListener('change',e=>{tr.mode=e.target.value;trLog(tr,'Режим: '+(tr.mode=='ad'?'адаптивный':'фиксированный 30/30 с'))});
+$('trP').addEventListener('click',e=>{trPause=!trPause;e.target.textContent=trPause?'Продолжить':'Пауза'});
+$('trR').addEventListener('click',()=>{tr=trNew($('trM').value,+trA.value,+trB.value,5,true)});
+$('trPed').addEventListener('click',()=>{if(!tr.ped){tr.ped=true;trLog(tr,'Нажата кнопка пешехода')}});
+$('trX').addEventListener('click',()=>{
+ const run=m=>{const s=trNew(m,+trA.value,+trB.value,42,false);for(let i=0;i<36000;i++)trStep(s,.1);return s};
+ const f=run('fx'),a=run('ad');const wf=f.wsum/Math.max(1,f.passed),wa=a.wsum/Math.max(1,a.passed);
+ bars($('trXR'),[
+  {l:'Ожидание, фиксированный',v:wf,max:Math.max(wf,wa),c:'#e8251a',t:f1(wf)+' с'},
+  {l:'Ожидание, адаптивный',v:wa,max:Math.max(wf,wa),c:'#0a7d4f',t:f1(wa)+' с'},
+  {l:'Макс. очередь, фиксированный',v:f.maxQ,max:Math.max(f.maxQ,a.maxQ),c:'#e8251a',t:f.maxQ+' маш.'},
+  {l:'Макс. очередь, адаптивный',v:a.maxQ,max:Math.max(f.maxQ,a.maxQ),c:'#0a7d4f',t:a.maxQ+' маш.'},
+  {l:'Проехало, фиксированный',v:f.passed,max:Math.max(f.passed,a.passed),c:'#e8251a',t:f.passed+' маш.'},
+  {l:'Проехало, адаптивный',v:a.passed,max:Math.max(f.passed,a.passed),c:'#0a7d4f',t:a.passed+' маш.'},
+ ]);
+ $('trXR').insertAdjacentHTML('beforeend',`<p style="margin:6px 0 0">Адаптивный контроллер ${wa<wf?'сократил':'изменил'} среднее время ожидания на ${Math.abs(Math.round(100*(1-wa/wf)))} %.</p>`);
+});
+function light(c,x,y,st,horiz){c.fillStyle='#15181b';horiz?c.fillRect(x-17,y-7,34,14):c.fillRect(x-7,y-17,14,34);
+ const cs=[['r','#e8251a'],['y','#ffd23f'],['g','#3ccf8e']];cs.forEach(([k,col],i)=>{c.fillStyle=st==k?col:'#3a3f44';c.beginPath();horiz?c.arc(x-10+i*10,y,4,0,7):c.arc(x,y-10+i*10,4,0,7);c.fill()})}
+function trDraw(){
+ const cv=$('trC'),w0=cv.clientWidth||320,S=Math.min(w0,420),[c,w]=cx(cv,S),k=S/400,ox=(w-S)/2;
+ c.fillStyle='#8fae86';c.fillRect(0,0,w,S);c.save();c.translate(ox,0);c.scale(k,k);
+ c.fillStyle='#3a3f44';c.fillRect(0,170,400,60);c.fillRect(170,0,60,400);
+ c.strokeStyle='#f2f4f5';c.lineWidth=2;c.setLineDash([10,10]);
+ for(const[a,b,x2,y2]of[[0,200,140,200],[260,200,400,200],[200,0,200,140],[200,260,200,400]]){c.beginPath();c.moveTo(a,b);c.lineTo(x2,y2);c.stroke()}
+ c.setLineDash([]);c.fillStyle='#e6e9ec';
+ for(let i=0;i<6;i++){c.fillRect(140,172+i*10,20,5);c.fillRect(240,172+i*10,20,5);c.fillRect(172+i*10,140,5,20);c.fillRect(172+i*10,240,5,20)}
+ c.fillRect(STOP+2,200,3,30);c.fillRect(400-STOP-5,170,3,30);c.fillRect(170,STOP+2,30,3);c.fillRect(200,400-STOP-5,30,3);
+ const st=g=>tr.ph==g+'G'?'g':tr.ph==g+'Y'?'y':'r';
+ light(c,124,246,st('A'),true);light(c,276,154,st('A'),true);light(c,154,124,st('B'),false);light(c,246,276,st('B'),false);
+ for(const l of LANES)for(const car of tr.ln[l]){const s=car.s;let x,y,hz=true;
+  if(l=='E'){x=s;y=215}else if(l=='W'){x=400-s;y=185}else if(l=='S'){x=185;y=s;hz=false}else{x=215;y=400-s;hz=false}
+  c.fillStyle=car.c;hz?c.fillRect(x-9,y-5,18,10):c.fillRect(x-5,y-9,10,18);c.fillStyle='rgba(0,0,0,.35)';hz?c.fillRect(x-3,y-4,6,8):c.fillRect(x-4,y-3,8,6)}
+ if(tr.ph=='P'){const p=tr.tm/8;c.fillStyle='#ffd23f';for(let i=0;i<4;i++){c.beginPath();c.arc(150,172+p*56,4,0,7);c.arc(250,228-p*56,4,0,7);c.fill();c.beginPath();c.arc(172+p*56,150,4,0,7);c.arc(228-p*56,250,4,0,7);c.fill()}}
+ c.restore();
+ c.font='600 13px Inter,sans-serif';c.textBaseline='middle';
+ const ph={AG:'Зелёный А',AY:'Жёлтый А',BG:'Зелёный Б',BY:'Жёлтый Б',P:'Пешеходы'}[tr.ph];
+ const lbl=`${ph} · ${Math.floor(tr.tm)} с`;c.fillStyle='rgba(0,0,0,.6)';c.fillRect(8,8,c.measureText(lbl).width+16,24);c.fillStyle='#fff';c.textAlign='left';c.fillText(lbl,16,20);
+ if(tr.ped&&tr.ph!='P'){c.fillStyle='rgba(232,37,26,.85)';c.fillRect(8,36,150,24);c.fillStyle='#fff';c.fillText('Ждёт пешеход',16,48)}
+}
+function trUI(){
+ const s=tr,avg=s.passed?s.wsum/s.passed:0;
+ tiles($('trT'),[[s.qA+'','Очередь А',s.qA>15],[s.qB+'','Очередь Б',s.qB>15],[f1(avg)+' с','Среднее ожидание'],[s.passed+'','Проехало машин'],[s.maxQ+'','Макс. очередь'],[hm(s.t/60),'Время модели']]);
+ const ph={AG:'зелёный А, красный Б',AY:'жёлтый А',BG:'зелёный Б, красный А',BY:'жёлтый Б',P:'пешеходная фаза'}[s.ph];
+ scheme($('trS'),[`Перекрёсток: поток А ${s.rA}, поток Б ${s.rB} машин/мин`,`Детекторы: очередь А = ${s.qA}, Б = ${s.qB}; фаза идёт ${Math.floor(s.tm)} с${s.ped?'; пешеход ждёт':''}`,
+  s.mode=='ad'?'Адаптивный: зелёный 15–60 с, переключение, если очередь на красном > 2× зелёной + 3':'Фиксированный цикл: по 30 с каждому направлению',`Светофоры: ${ph}`,`Среднее ожидание ${f1(avg)} с, проехало ${s.passed}`]);
+ logs($('trL'),s.log);
+ plot($('trG'),170,[{d:s.hist.map(x=>x[0]),c:'#e8251a'},{d:s.hist.map(x=>x[1]),c:'#1658c9'}],{min:0,max:Math.max(10,...s.hist.map(x=>Math.max(x[0],x[1])))+2,ticks:[0,5,10,15,20,25,30,40].filter(t=>t<=Math.max(10,...s.hist.map(x=>Math.max(x[0],x[1])))+2),n:300,xl:['5 мин назад','сейчас']});
+}
+
+/* ================= ОСВЕЩЕНИЕ ================= */
+const liPar={need:400,delay:10},PR=0.6,PC=0.4;
+const SLOTS=[480,580,680,810,910,1010];
+function liSched(r){return Array.from({length:10},()=>{const a=[];for(const st of SLOTS)if(r()<.8)a.push([st,st+80,8+Math.floor(r()*20)]);if(r()<.3){const st=1110+Math.floor(r()*40);a.push([st,st+80,6+Math.floor(r()*12)])}return{sch:a,last:-999,lvl:0,bl:0,man:-1,ppl:0}})}
+function liNew(weather,seed,live){const r=rng(seed);return{t:6*60,weather,live,r,rooms:liSched(r),Es:0,Eb:0,hist:[],log:[],acc:0,cor:0,corb:0,Ps:0,Pb:0,yday:null}}
+function liDay(s,h){const pk=s.weather=='clear'?600:250;return h>7&&h<19?pk*Math.sin((h-7)/12*Math.PI):0}
+function liStep(s){
+ const m=s.t%1440,h=m/60,dl=liDay(s,h);let Ps=0,Pb=0,any=false;
+ s.rooms.forEach((rm,i)=>{let p=0;for(const[a,b,n]of rm.sch)if(m>=a&&m<b)p=n;if(rm.man>s.t)p=Math.max(p,1);rm.ppl=p;if(p){rm.last=s.t;any=true}
+  const pres=s.t-rm.last<=liPar.delay;const nl=pres?clamp((liPar.need-dl)/liPar.need,.3,1):0;
+  if(s.live&&(nl>0)!==(rm.lvl>0))s.log.unshift([hm(s.t),nl>0?`Ауд. ${i<5?101+i:106+i-5}: присутствие → свет ВКЛ (${Math.round(nl*100)} %)`:`Ауд. ${i<5?101+i:106+i-5}: пусто ${liPar.delay} мин → свет ВЫКЛ`]);
+  rm.lvl=nl;rm.bl=h>=7&&h<22?1:0;Ps+=nl*PR;Pb+=rm.bl*PR});
+ s.cor=h>=7&&h<22?(any?.6:.2):.15;s.corb=h>=7&&h<22?1:.15;Ps+=s.cor*PC;Pb+=s.corb*PC;s.Ps=Ps;s.Pb=Pb;s.dl=dl;
+ s.Es+=Ps/60;s.Eb+=Pb/60;if(s.log.length>40)s.log.length=40;
+ s.t++;if(s.t%5==0)s.hist.push([Pb,Ps]);
+ if(s.t%1440==0){s.yday={Es:s.Es,Eb:s.Eb};s.Es=0;s.Eb=0;s.hist=[];s.rooms=liSched(s.r);if(s.live)s.log.unshift([hm(s.t),'Новые сутки, новое расписание занятий'])}
+}
+let li=liNew('clear',3,true),liPause=false;
+$('liW').addEventListener('change',e=>li.weather=e.target.value);
+rangeOut('liN').addEventListener('input',e=>liPar.need=+e.target.value);
+rangeOut('liD').addEventListener('input',e=>liPar.delay=+e.target.value);
+const liV=rangeOut('liV',v=>[null,'10 с','7 с','5 с','3 с','2 с','1,5 с','1 с','0,7 с','0,5 с','0,3 с'][v]);
+const liSec=()=>[0,10,7,5,3,2,1.5,1,.7,.5,.3][+liV.value];
+$('liP').addEventListener('click',e=>{liPause=!liPause;e.target.textContent=liPause?'Продолжить':'Пауза'});
+$('liR').addEventListener('click',()=>{li=liNew($('liW').value,3,true)});
+$('liM').addEventListener('change',()=>li.log.unshift([hm(li.t),'Режим: '+($('liM').value=='smart'?'умное управление':'обычное, по часам')]));
+$('liX').addEventListener('click',()=>{
+ const s=liNew($('liW').value,9,false);s.t=0;for(let i=0;i<1440;i++)liStep(s);const d=s.yday;
+ bars($('liXR'),[
+  {l:'Обычное управление',v:d.Eb,max:d.Eb,c:'#e8251a',t:f1(d.Eb)+' кВт·ч'},
+  {l:'Умное управление',v:d.Es,max:d.Eb,c:'#0a7d4f',t:f1(d.Es)+' кВт·ч'},
+  {l:'За месяц (22 дня), обычное',v:d.Eb*22,max:d.Eb*22,c:'#e8251a',t:Math.round(d.Eb*22)+' кВт·ч'},
+  {l:'За месяц (22 дня), умное',v:d.Es*22,max:d.Eb*22,c:'#0a7d4f',t:Math.round(d.Es*22)+' кВт·ч'},
+ ]);
+ $('liXR').insertAdjacentHTML('beforeend',`<p style="margin:6px 0 0">Экономия электроэнергии: ${Math.round(100*(1-d.Es/d.Eb))} %.</p>`);
+});
+const liGeo=i=>{const row=i<5?0:1,col=i%5;return[col*100,row?165:10,100,95]};
+$('liC').addEventListener('click',e=>{const cv=$('liC'),r=cv.getBoundingClientRect(),k=r.width/500,x=(e.clientX-r.left)/k,y=(e.clientY-r.top)/k;
+ for(let i=0;i<10;i++){const[gx,gy,gw,gh2]=liGeo(i);if(x>=gx&&x<gx+gw&&y>=gy&&y<gy+gh2){li.rooms[i].man=li.t+30;li.log.unshift([hm(li.t),`Ауд. ${i<5?101+i:106+i-5}: вошёл человек (датчик движения)`])}}});
+function liDraw(){
+ const cv=$('liC'),w0=cv.clientWidth||320,k=w0/500,H=Math.round(275*k),[c,w]=cx(cv,H),s=li,smart=$('liM').value=='smart',dl=s.dl||0;
+ c.save();c.scale(k,k);
+ c.fillStyle=mix([22,32,58],[143,200,238],clamp(dl/400,0,1));c.fillRect(0,0,500,10);c.fillRect(0,260,500,15);
+ c.fillStyle='#2b3035';c.fillRect(0,105,500,60);
+ const cl=smart?s.cor:s.corb;c.fillStyle=`rgba(255,214,90,${cl*.7})`;c.fillRect(0,105,500,60);
+ c.fillStyle='#e6e9ec';c.font='600 13px Inter,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(`Коридор · ${Math.round(cl*100)} %`,250,135);
+ s.rooms.forEach((rm,i)=>{const[x,y,ww,hh]=liGeo(i),lv=smart?rm.lvl:rm.bl;
+  c.fillStyle='#2b3035';c.fillRect(x+2,y,ww-4,hh);
+  c.fillStyle=`rgba(170,205,255,${clamp(dl/600,0,1)*.35})`;c.fillRect(x+2,y,ww-4,hh);
+  c.fillStyle=`rgba(255,214,90,${lv*.85})`;c.fillRect(x+2,y,ww-4,hh);
+  const n=Math.min(rm.ppl,14);c.fillStyle='#16191c';for(let j=0;j<n;j++){c.beginPath();c.arc(x+16+(j%5)*17,y+40+Math.floor(j/5)*16,4.5,0,7);c.fill()}
+  const ink=lv>.5?'#16191c':'#f2f4f5';c.fillStyle=ink;c.font='600 13px Inter,sans-serif';c.textAlign='left';c.fillText(String(i<5?101+i:106+i-5),x+8,y+14);
+  c.font='11px Inter,sans-serif';c.fillText(`${Math.round(dl*0.8+lv*liPar.need)} лк`,x+8,y+hh-11);c.textAlign='right';c.fillText(lv?Math.round(lv*100)+' %':'выкл',x+ww-8,y+14)});
+ c.restore();
+ c.font='600 13px Inter,sans-serif';c.textAlign='left';c.textBaseline='middle';const lbl=`${hm(s.t)} · ${smart?'умный режим':'обычный режим'}`;
+ c.fillStyle='rgba(0,0,0,.6)';c.fillRect(w-c.measureText(lbl).width-24,H-30,c.measureText(lbl).width+16,24);c.fillStyle='#fff';c.fillText(lbl,w-c.measureText(lbl).width-16,H-18);
+}
+function liUI(){
+ const s=li,smart=$('liM').value=='smart',occ=s.rooms.filter(r=>r.ppl).length,lit=s.rooms.filter(r=>(smart?r.lvl:r.bl)>0).length;
+ tiles($('liT'),[[f1(smart?s.Ps:s.Pb)+' кВт','Мощность сейчас'],[f1(s.Es)+' кВт·ч','Сегодня, умный'],[f1(s.Eb)+' кВт·ч','Сегодня, обычный'],[(s.Eb>0?Math.round(100*(1-s.Es/s.Eb)):0)+' %','Экономия'],[occ+' из 10','Занято аудиторий'],[Math.round(s.dl||0)+' лк','Дневной свет']]);
+ scheme($('liS'),[`Корпус, ${hm(s.t)}: занято ${occ} аудиторий из 10`,`Присутствие: ${s.rooms.map((r,i)=>r.ppl?(i<5?101+i:106+i-5):null).filter(Boolean).join(', ')||'никого'}; дневной свет ${Math.round(s.dl||0)} лк`,
+  smart?`Нет людей ${liPar.delay} мин → выкл.; яркость = (${liPar.need} − дневной свет) / ${liPar.need}, от 30 до 100 %`:'Обычный режим: всё включено с 7:00 до 22:00',`Горит свет в ${lit} аудиториях; коридор ${Math.round((smart?s.cor:s.corb)*100)} %`,`Сегодня: ${f1(s.Es)} кВт·ч против ${f1(s.Eb)} кВт·ч без управления`]);
+ logs($('liL'),s.log);
+ plot($('liG'),170,[{d:s.hist.map(x=>x[0]),c:'#e8251a'},{d:s.hist.map(x=>x[1]),c:'#1658c9'}],{min:0,max:7,ticks:[0,2,4,6],n:288,xl:['0:00','6:00','12:00','18:00','24:00']});
+}
+
+/* ================= ЦИКЛ И ВКЛАДКИ ================= */
+const routes={teplica:'gh',svetofor:'tr',osveshchenie:'li'};let cur='gh';
+function route(){cur=routes[location.hash.slice(1)]||'gh';for(const id of['gh','tr','li'])$(id).classList.toggle('on',id==cur);
+ for(const a of $('nav').children)a.dataset.p==cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');lastUI=0}
+addEventListener('hashchange',route);
+let last=performance.now(),lastUI=0;
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+ if(cur=='gh'){if(!ghPause){gh.acc+=dt*60/ghSec();let n=0;while(gh.acc>=1&&n++<400){ghStep(gh);gh.acc--}}ghDraw(ghPause?0:dt)}
+ if(cur=='tr'){if(!trPause){let r=dt*+trV.value;while(r>0){const d=Math.min(.05,r);trStep(tr,d);r-=d}}trDraw()}
+ if(cur=='li'){if(!liPause){li.acc+=dt*60/liSec();let n=0;while(li.acc>=1&&n++<400){liStep(li);li.acc--}}liDraw()}
+ if(now-lastUI>250){lastUI=now;readPal();({gh:ghUI,tr:trUI,li:liUI})[cur]()}
+ requestAnimationFrame(loop)}
+for(let i=0;i<60*8;i++)ghStep(gh);
+for(let i=0;i<120*20;i++)trStep(tr,.05);
+for(let i=0;i<60*3;i++)liStep(li);
+route();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
